@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISBN Barcode Scanner</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+
+        .scanner-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto 30px;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            min-height: 480px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #interactive {
+            width: 100%;
+            height: 100%;
+        }
+
+        #interactive.viewport {
+            position: relative;
+        }
+
+        #interactive.viewport canvas,
+        #interactive.viewport video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .scanner-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: 60%;
+            border: 3px solid #00ff00;
+            border-radius: 10px;
+            pointer-events: none;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+        }
+
+        .scanner-line {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: #00ff00;
+            top: 50%;
+            animation: scan 2s ease-in-out infinite;
+        }
+
+        @keyframes scan {
+            0%, 100% {
+                top: 10%;
+            }
+            50% {
+                top: 90%;
+            }
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 1.1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #startButton {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        #startButton:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        #startButton:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #rescanButton {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        #rescanButton:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(245, 87, 108, 0.4);
+        }
+
+        #rescanButton:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result-container {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .result-label {
+            font-size: 1.2em;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .result-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 2px;
+        }
+
+        .status-message {
+            color: #666;
+            font-size: 1.1em;
+            font-style: italic;
+        }
+
+        .success-animation {
+            animation: pulse 0.5s ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+
+        .instructions {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+
+        .instructions h3 {
+            color: #1976d2;
+            margin-bottom: 10px;
+        }
+
+        .instructions ul {
+            margin-left: 20px;
+            color: #555;
+        }
+
+        .instructions li {
+            margin: 5px 0;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 ISBN Barcode Scanner</h1>
+        
+        <div class="instructions">
+            <h3>How to use:</h3>
+            <ul>
+                <li>Click "Start Scan" to activate your camera</li>
+                <li>Position the ISBN barcode within the green frame</li>
+                <li>Hold steady until the barcode is detected</li>
+                <li>The ISBN number will appear automatically</li>
+                <li>Click "Re-scan" to scan another book</li>
+            </ul>
+        </div>
+
+        <div class="scanner-container" id="scannerContainer">
+            <div id="interactive" class="viewport"></div>
+            <div class="scanner-overlay hidden" id="scannerOverlay">
+                <div class="scanner-line"></div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startButton">Start Scan</button>
+            <button id="rescanButton" disabled>Re-scan</button>
+        </div>
+
+        <div class="result-container" id="resultContainer">
+            <div class="status-message">Click "Start Scan" to begin</div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js"></script>
+    <script>
+        let isScanning = false;
+        let detectedISBN = null;
+
+        const startButton = document.getElementById('startButton');
+        const rescanButton = document.getElementById('rescanButton');
+        const resultContainer = document.getElementById('resultContainer');
+        const scannerOverlay = document.getElementById('scannerOverlay');
+
+        startButton.addEventListener('click', startScanning);
+        rescanButton.addEventListener('click', rescan);
+
+        function startScanning() {
+            if (isScanning) return;
+
+            startButton.disabled = true;
+            rescanButton.disabled = true;
+            detectedISBN = null;
+            
+            updateStatus('Initializing camera...');
+            scannerOverlay.classList.remove('hidden');
+
+            Quagga.init({
+                inputStream: {
+                    name: "Live",
+                    type: "LiveStream",
+                    target: document.querySelector('#interactive'),
+                    constraints: {
+                        width: 640,
+                        height: 480,
+                        facingMode: "environment"
+                    },
+                },
+                locator: {
+                    patchSize: "medium",
+                    halfSample: true
+                },
+                numOfWorkers: 4,
+                decoder: {
+                    readers: [
+                        "ean_reader",
+                        "ean_8_reader",
+                        "code_128_reader",
+                        "code_39_reader",
+                        "upc_reader",
+                        "upc_e_reader"
+                    ],
+                    multiple: false
+                },
+                locate: true,
+                frequency: 10,
+            }, function(err) {
+                if (err) {
+                    console.error('Error initializing Quagga:', err);
+                    updateStatus('Error: Could not access camera. Please allow camera permissions.');
+                    startButton.disabled = false;
+                    scannerOverlay.classList.add('hidden');
+                    return;
+                }
+                console.log("Quagga initialization finished. Ready to start");
+                Quagga.start();
+                isScanning = true;
+                updateStatus('Scanning... Position the barcode in the frame');
+            });
+
+            Quagga.onDetected(onBarcodeDetected);
+        }
+
+        function onBarcodeDetected(result) {
+            if (detectedISBN) return;
+
+            const code = result.codeResult.code;
+            
+            // Validate that it looks like an ISBN (10 or 13 digits)
+            if (code && (code.length === 10 || code.length === 13) && /^\d+$/.test(code)) {
+                detectedISBN = code;
+                console.log('ISBN detected:', code);
+                
+                // Stop scanning
+                stopScanning();
+                
+                // Display result
+                displayResult(code);
+                
+                // Enable rescan button
+                rescanButton.disabled = false;
+            }
+        }
+
+        function stopScanning() {
+            if (isScanning) {
+                Quagga.stop();
+                isScanning = false;
+                scannerOverlay.classList.add('hidden');
+            }
+        }
+
+        function displayResult(isbn) {
+            resultContainer.innerHTML = `
+                <div class="result-label">ISBN Number Detected:</div>
+                <div class="result-value">${isbn}</div>
+            `;
+            resultContainer.classList.add('success-animation');
+            
+            setTimeout(() => {
+                resultContainer.classList.remove('success-animation');
+            }, 500);
+        }
+
+        function updateStatus(message) {
+            resultContainer.innerHTML = `<div class="status-message">${message}</div>`;
+        }
+
+        function rescan() {
+            stopScanning();
+            detectedISBN = null;
+            startButton.disabled = false;
+            rescanButton.disabled = true;
+            updateStatus('Click "Start Scan" to scan another book');
+            
+            // Clear the video element
+            const interactive = document.getElementById('interactive');
+            interactive.innerHTML = '';
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            stopScanning();
+        });
+    </script>
+</body>
+</html>
