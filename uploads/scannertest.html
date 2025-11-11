@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Barcode Scanner</title>
+    <script type="text/javascript" src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { color: #1c1e21; }
+        #scanner-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            background: #000;
+        }
+        video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        #viewfinder {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 70%;  /* Smaller width */
+            height: 25%; /* Smaller height */
+            border: 2px solid rgba(255, 0, 0, 0.7);
+            border-radius: 8px;
+            box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+        }
+        #hint {
+            color: white;
+            position: absolute;
+            bottom: 10px; /* Moved inside the box */
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.5);
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            white-space: nowrap;
+        }
+        #start-button {
+            font-size: 1.1rem;
+            font-weight: 500;
+            padding: 15px 30px;
+            color: white;
+            background-color: #0070f3;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        #results {
+            margin-top: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            max-width: 500px;
+            width: 100%;
+            box-sizing: border-box; 
+        }
+        #results h2 { margin-top: 0; }
+        #results img { max-width: 150px; float: right; margin-left: 15px; border-radius: 4px; }
+        .error { color: red; font-weight: bold; }
+
+        /* Styles for Zoom Controls */
+        #zoom-controls {
+            display:none; 
+            max-width: 500px; 
+            width: 100%; 
+            margin-top: 10px;
+            box-sizing: border-box;
+            background: #fff;
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        }
+        #zoom-controls label {
+            font-weight: 500;
+            margin-right: 10px;
+        }
+        #zoom-slider {
+            width: calc(100% - 60px);
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Book Barcode Scanner</h1>
+    
+    <button id="start-button">Start Camera</button>
+
+    <div id="scanner-container" style="display:none;">
+        <video id="video" autoplay playsinline></video>
+        <div id="viewfinder">
+            <div id="hint">Place barcode inside this box. Tap to focus.</div>
+        </div>
+    </div>
+    
+    <div id="zoom-controls">
+        <label for="zoom-slider">Zoom:</label>
+        <input id="zoom-slider" type="range">
+    </div>
+
+    <div id="results">
+        <p>Book details will appear here...</p>
+    </div>
+
+    <script>
+        const startButton = document.getElementById('start-button');
+        const video = document.getElementById('video');
+        const resultsDiv = document.getElementById('results');
+        const scannerContainer = document.getElementById('scanner-container');
+        const zoomSlider = document.getElementById('zoom-slider');
+        const zoomControls = document.getElementById('zoom-controls');
+        
+        let scanning = false; 
+
+        // --- THIS IS THE MAIN LOGIC ---
+        // When the button is clicked, check which scanner to use
+        startButton.addEventListener('click', () => {
+            scanning = true;
+            startButton.style.display = 'none';
+            scannerContainer.style.display = 'block';
+
+            if ('BarcodeDetector' in window) {
+                resultsDiv.innerHTML = "<p>Using: <strong>Native Scanner</strong>. Point at barcode...</p>";
+                startNativeScanner();
+            } else {
+                resultsDiv.innerHTML = "<p>Using: <strong>Fallback Scanner</strong>. Point at barcode...</p>";
+                startZxingScanner();
+            }
+        });
+
+        // --- NATIVE SCANNER (CHROME/ANDROID) ---
+        async function startNativeScanner() {
+            const barcodeDetector = new BarcodeDetector({
+                formats: ['ean_13']
+            });
+            
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        facingMode: 'environment',
+                        width: { ideal: 1920 },  // Request higher resolution
+                        height: { ideal: 1080 }
+                    }
+                });
+                
+                video.srcObject = stream;
+                await video.play();
+
+                // --- ZOOM LOGIC ---
+                const track = stream.getVideoTracks()[0];
+                const capabilities = track.getCapabilities();
+
+                if ('zoom' in capabilities) {
+                    zoomControls.style.display = 'block'; // Show the slider
+                    zoomSlider.min = capabilities.zoom.min;
+                    zoomSlider.max = capabilities.zoom.max;
+                    zoomSlider.step = capabilities.zoom.step;
+                    zoomSlider.value = track.getSettings().zoom || capabilities.zoom.min;
+
+                    zoomSlider.addEventListener('input', () => {
+                        track.applyConstraints({
+                            advanced: [{ zoom: zoomSlider.value }]
+                        });
+                    });
+                }
+                // --- END ZOOM LOGIC ---
+
+                const scan = async () => {
+                    if (!scanning) return;
+                    try {
+                        const barcodes = await barcodeDetector.detect(video);
+                        
+                        if (barcodes.length > 0) {
+                            let closestBarcode = null;
+
+                            if (barcodes.length === 1) {
+                                closestBarcode = barcodes[0];
+                            } else {
+                                // Find the barcode closest to the center
+                                let minDistance = Infinity;
+                                const videoCenterX = video.videoWidth / 2;
+                                const videoCenterY = video.videoHeight / 2;
+
+                                for (const barcode of barcodes) {
+                                    const bb = barcode.boundingBox;
+                                    const barcodeCenterX = bb.x + (bb.width / 2);
+                                    const barcodeCenterY = bb.y + (bb.height / 2);
+                                    
+                                    const distance = Math.hypot(
+                                        barcodeCenterX - videoCenterX, 
+                                        barcodeCenterY - videoCenterY
+                                    );
+
+                                    if (distance < minDistance) {
+                                        minDistance = distance;
+                                        closestBarcode = barcode;
+                                    }
+                                }
+                            }
+
+                            if (closestBarcode) {
+                                handleScanSuccess(closestBarcode.rawValue);
+                                stream.getTracks().forEach(track => track.stop()); // Stop camera
+                                zoomControls.style.display = 'none'; // Hide slider again
+                            } else {
+                                requestAnimationFrame(scan); // Keep scanning
+                            }
+                            
+                        } else {
+                            requestAnimationFrame(scan); // Keep scanning
+                        }
+                    } catch (err) {
+                        console.error("Native scan error:", err);
+                        if (scanning) requestAnimationFrame(scan);
+                    }
+                };
+                scan();
+
+            } catch (err) {
+                handleError(err);
+            }
+        }
+
+        // --- ZXING FALLBACK (SAFARI/IOS) ---
+        async function startZxingScanner() {
+            const hints = new Map();
+            const formats = [ZXing.BarcodeFormat.EAN_13];
+            hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
+            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+
+            const codeReader = new ZXing.BrowserMultiFormatReader(hints);
+            
+            try {
+                const videoInputDevices = await codeReader.listVideoInputDevices();
+                const selectedDeviceId = videoInputDevices.find(
+                    device => device.label.toLowerCase().includes('environment')
+                )?.deviceId || videoInputDevices[0].deviceId;
+                
+                if (videoInputDevices.length === 0) {
+                    throw new Error("No video input devices found.");
+                }
+
+                codeReader.decodeFromInputVideoDevice(selectedDeviceId, 'video')
+                    .then(result => {
+                        if (scanning) {
+                            handleScanSuccess(result.getText());
+                            codeReader.reset(); // Stop camera
+                        }
+                    })
+                    .catch(err => {
+                        if (scanning) console.error("ZXing scan error:", err);
+                    });
+
+            } catch (err) {
+                handleError(err);
+            }
+        }
+
+        // --- SHARED FUNCTIONS ---
+
+        function handleScanSuccess(isbn) {
+            if (!scanning) return; // Prevent double-scans
+            scanning = false;
+
+            if ('vibrate' in navigator) navigator.vibrate(100);
+            
+            scannerContainer.style.display = 'none';
+            zoomControls.style.display = 'none'; // Ensure zoom is hidden
+            resultsDiv.innerHTML = `<p>Found ISBN: <strong>${isbn}</strong>. Fetching details...</p>`;
+            fetchBookDetails(isbn);
+        }
+        
+        function handleError(err) {
+            console.error(err);
+            scanning = false;
+            resultsDiv.innerHTML = `<p class="error">Error accessing camera: ${err.message}</p>`;
+            startButton.style.display = 'block';
+            scannerContainer.style.display = 'none';
+            zoomControls.style.display = 'none';
+        }
+
+        async function fetchBookDetails(isbn) {
+            // Use a reliable proxy to bypass CORS issues if Google API blocks direct requests
+            const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`;
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.totalItems > 0) {
+                    const book = data.items[0].volumeInfo;
+                    const title = book.title || 'No Title';
+                    const authors = (book.authors || ['Unknown Author']).join(', ');
+                    const description = book.description ? book.description.substring(0, 300) + '...' : 'No description available.';
+                    const thumbnail = book.imageLinks?.thumbnail || 'https://via.placeholder.com/150';
+
+                    resultsDiv.innerHTML = `
+                        <img src="${thumbnail}" alt="Cover of ${title}">
+                        <h2>${title}</h2>
+                        <h3>by ${authors}</h3>
+                        <p>${description}</p>
+                        <button onclick="window.location.reload()">Scan Another</button>
+                    `;
+                } else {
+                    resultsDiv.innerHTML = `<p class="error">No book found for ISBN: ${isbn}</p>
+                    <button onclick="window.location.reload()">Try Again</button>`;
+                }
+            } catch (err) {
+                console.error(err);
+                resultsDiv.innerHTML = `<p class="error">Error fetching data. Check your internet connection.</p>
+                <button onclick="window.location.reload()">Try Again</button>`;
+            }
+        }
+    </script>
+</body>
+</html>
